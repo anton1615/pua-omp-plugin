@@ -9,6 +9,10 @@
     "url": "git+https://github.com/anton1615/pua-omp-plugin.git"
   },
   "keywords": ["omp-plugin", "omp", "pua", "governance"],
+  "scripts": {
+    "test": "bun test",
+    "check": "bun test"
+  },
   "files": ["extensions", "skills", "agents", "scripts", "README.md", "LICENSE"],
   "omp": {
     "extensions": ["./extensions/pua/index.ts"]
