@@ -79,13 +79,17 @@ Git revert 会撤代码，但 history.jsonl 不受影响。Claude 每轮读取�
 
 ## 启动方式
 
-用户输入 `/pua:pua-loop "任务描述"` 时，执行以下流程：
+用户以自然语言要求启动 PUA Loop（omp 没有 `/pua:pua-loop` command）时，执行以下流程：
 
 ### Step 1: 启动 PUA Loop
 
-运行 setup 脚本：
+运行 plugin 内的 setup 脚本（不依赖 Claude Code 的 `CLAUDE_PLUGIN_ROOT`）：
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/scripts/setup-pua-loop.sh" "$ARGUMENTS" --completion-promise "LOOP_DONE"
+LOOP_SCRIPT="${HOME}/.omp/plugins/node_modules/pua-omp-plugin/scripts/setup-pua-loop.sh"
+if [ ! -f "$LOOP_SCRIPT" ]; then
+  LOOP_SCRIPT="$(find "${HOME}/.omp/plugins" -path '*/pua-omp-plugin/scripts/setup-pua-loop.sh' -print -quit 2>/dev/null)"
+fi
+bash "$LOOP_SCRIPT" "$ARGUMENTS" --completion-promise "LOOP_DONE"
 ```
 
 **重要**：如果用户提供了可验证的命令（如 `npm test`、`cargo build`、`curl`），自动追加 `--verify '命令'`。例如：
@@ -102,7 +106,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/setup-pua-loop.sh" "$ARGUMENTS" --completion
 ```
 ▎ [PUA Loop] 自动迭代模式启动。无上限，跑到 Oracle 验证通过为止。
 ▎ 完成条件：<promise>LOOP_DONE</promise>（Oracle 独立验证）
-▎ 取消方式：Ctrl+C / /cancel-pua-loop
+▎ 取消方式：Ctrl+C（或删除 ~/.claude/pua/loop-<cwd-hash>.md）
 ▎ 因为信任所以简单——但 Oracle 不信任你。
 ```
 

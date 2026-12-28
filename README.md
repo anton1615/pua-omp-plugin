@@ -46,7 +46,9 @@ The extension keeps its existing four local commands: `/pua-on`, `/pua-off`,
 ## Divergences from Claude Code hooks
 
 - No slash-command port; upstream skills that mention `/pua:*` commands require
-  the corresponding action manually (PUA Loop uses `scripts/setup-pua-loop.sh`).
+  the corresponding action manually. For PUA Loop, run the installed
+  `~/.omp/plugins/node_modules/pua-omp-plugin/scripts/setup-pua-loop.sh` (the
+  ported `pua-loop` skill resolves the script path the same way).
 - `SubagentStop` teardown/team accounting is skipped (no omp equivalent event).
 - `session_stop` lacks a separate user-only `systemMessage`; local feedback is
   shown with `ctx.ui.notify` and does not enter model context.
