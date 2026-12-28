@@ -1,63 +1,59 @@
 # pua-omp-plugin
 
-PUA high-agency governance extension + skill, packaged for **omp (Oh My Pi)**.
+PUA high-agency governance extension + skill pack, packaged for **omp (Oh My Pi)**.
 
-Derived from [`tanweai/pua`](https://github.com/tanweai/pua) `pi/package` (v3.5.1, MIT).
+Derived from [`tanweai/pua`](https://github.com/tanweai/pua) v3.5.1 (MIT): hooks,
+flavor data, skills/references, and agent definitions are ported to omp's
+extension event model. This is a standalone derivative package, not a GitHub
+fork of upstream.
 
-This is a standalone derivative package, not a GitHub fork of the upstream repo:
-upstream has no root `package.json` (its installable unit is the `pi/package`
-subdirectory), and `omp plugin install` / bun git specs cannot address a
-subdirectory (`github:tanweai/pua#pi/package` resolves `pi/package` as a git ref).
-A fork would also mirror the whole upstream tree and cannot be narrowed.
+## Hook port
 
-## Why a fork
+| Upstream hook | omp event | Behavior |
+|---|---|---|
+| `UserPromptSubmit` (`frustration-trigger.sh`) | `before_agent_start` | Full always-on protocol; Traditional Chinese prompts are normalized to the existing Simplified trigger table, and matching prompts add the upstream `<PUA_SKILL_CONTEXT>` block. |
+| `PostToolUse` / `PostToolUseFailure` (`failure-detector.sh`) | `tool_result` | Bash-only confirmed failures, scoped by session id + canonical cwd, deduplicated by `toolCallId`; counts 2/3/4/5+ emit upstream candidate L1–L4 templates with the Conditional Application Gate. |
+| `PreToolUse` (`integrity-guard.sh`) | `tool_call` | Ports upstream patterns and shell/git command analysis for write/read/search/bash/web tools. Contamination is denied; protected writes, secret reads, and shell/git mutations are advisory (upstream semantics). |
+| `PreCompact` (`checkpoint-save.sh`) | `session_before_compact` | Saves numeric checkpoint in scoped runtime state. |
+| `SessionStart` (`session-restore.sh`) | `session_start`, `session_clear`, `session_compact`, `before_agent_start` | Clears exact scope on `/clear`, saves/restores numeric checkpoints, and injects scoped recovery context once after start/compaction. |
+| `Stop` (`pua-loop-hook.sh` + `stop-feedback.sh`) | `session_stop` | PUA Loop gate protocol via explicit `{ decision: "block", reason }` refusals; local feedback counter and non-blocking notification. |
+| `SubagentStop` (`subagent-teardown.sh`) | — | Skipped: omp has no equivalent subagent-stop event. |
 
-omp passes `before_agent_start` `systemPrompt` as `string[]` (one entry per prompt
-block); upstream Pi declares it as `string`. The upstream extension does
-`String(event.systemPrompt) + behavior`, which in omp fuses every base block into
-one comma-joined string. omp closed the compatibility issue as `not_planned`
-([#12511](https://github.com/can1357/oh-my-pi/issues/12511)), so the adapter keeps
-the host's own shape here:
+Upstream slash commands (`commands/*.md`, 22 files) are intentionally not ported.
+The extension keeps its existing four local commands: `/pua-on`, `/pua-off`,
+`/pua-status`, and `/pua-reset`.
 
-```ts
-const behavior = behaviorPrompt(config, failures);
-const base = event?.systemPrompt;
-const systemPrompt = Array.isArray(base) ? [...base, behavior] : `${String(base ?? "")}${behavior}`;
-```
+## Ported assets
 
-That shape adaption remains; on upstream Pi it is a no-op.
+- `extensions/pua/` — config, trigger, 15-flavor table + `language: zh` overrides,
+  prompt templates, scoped runtime state, integrity guard, stop feedback, PUA Loop.
+- `skills/` — all 12 upstream skills and references, including the full `pua` skill.
+- `agents/` — all 7 upstream agent definitions, adapted to omp tool names and
+  without Claude-only `model`/`color` fields.
+- `scripts/` — upstream `setup-pua-loop.sh` and `sanitize-session.sh`.
 
-## Claude Code hook parity
+## State and safety
 
-The Claude Code plugin gates its context on user frustration and keeps failure
-pressure that successes never reset. This extension ports that policy:
+- Runtime state/config: `~/.pua/runtime-state/<sha256(session+cwd)>.json`,
+  `~/.pua/.stop_counter`, `~/.pua/config.json` (overridable by `PUA_CONFIG` and
+  `PUA_STATE_DIR`).
+- PUA Loop state keeps upstream paths under `~/.claude/pua/` and
+  `./.claude/pua-loop-history.jsonl` so `scripts/setup-pua-loop.sh` remains
+  compatible.
+- No network access, no telemetry. The extension never writes task prose or
+  hidden reasoning; checkpoints store only numeric observations.
 
-- **Frustration gate.** The base context block is injected on every enabled turn.
-  When the submitted prompt matches the trigger set from
-  `hooks/frustration-trigger.sh` (single regex, CJK included), an extra
-  frustration paragraph is appended. Matching uses the prompt text
-  `before_agent_start` already carries, so it works in every mode, including
-  print mode.
-- **Pressure accounting.** Only failed tool calls increment `~/.pua/.failure_count`
-  (an error result, or a non-zero exit code); a successful call never resets it.
-- **Integrity guard.** Writes that name a protected path are refused with the
-  ported reason: CI config, scoring/grader/verifier assets, hidden-solution
-  artifacts, secrets, status/progress files, and memory files. Test-file writes
-  pass with a passive warning instead of a block.
-- **Compaction state.** `session_before_compact` writes
-  `~/.pua/checkpoint.json` (`level`, `failures`, `flavor`, `saved_at`); a newer
-  checkpoint than the live counter is restored on session start.
-- **Stop reminder.** `session_stop` (the per-turn stop hook) emits one visible
-  completion reminder, at the first stop of a session, and records no rating.
+## Divergences from Claude Code hooks
 
-### Documented divergences from the Claude hooks
-
-| Divergence | Why |
-|---|---|
-| Test-file writes are advisory, not blocked | omp runs (including this repo's own `ce-work` runs) author tests; a hard block makes the plugin unusable. Evidence that would flip this: a run where the model weakened an existing assertion after the warning. |
-| Shell-mediated writes are not intercepted | The guard inspects tools that name a file; a `bash` redirect into a protected path passes. Porting the Claude mutating-command heuristic is deferred. |
-| `ast_edit` rewrites apply unguarded | `ast_edit` only previews; the apply pass is a `write` to `xd://resolve`, which names staged state rather than a file, so a globbed rewrite can reach a protected path. |
-| No blocking stop loop, subagent teardown, or survey rating | omp's `session_stop` continuation cap, the absence of a subagent-stop event, and the interactive rating flow are out of scope for the extension. |
+- No slash-command port; upstream skills that mention `/pua:*` commands require
+  the corresponding action manually (PUA Loop uses `scripts/setup-pua-loop.sh`).
+- `SubagentStop` teardown/team accounting is skipped (no omp equivalent event).
+- `session_stop` lacks a separate user-only `systemMessage`; local feedback is
+  shown with `ctx.ui.notify` and does not enter model context.
+- In omp, `tool_call` advisory `additionalContext` is delivered only when the
+  tool call succeeds; deny decisions block with the guard message.
+- Traditional Chinese trigger phrases are normalized rather than duplicated in a
+  second regex table.
 
 ## Install
 
@@ -65,24 +61,9 @@ pressure that successes never reset. This extension ports that policy:
 omp plugin install github:anton1615/pua-omp-plugin
 ```
 
-Then restart omp. Commands:
-
-| Command | Effect |
-|---|---|
-| `/pua-on` | enable persistent diligence context |
-| `/pua-off` | disable it |
-| `/pua-status` | show config, failure count, pressure level |
-| `/pua-reset` | reset the failure counter |
-
-State is shared with the Pi / Claude Code / Codex versions of PUA:
-
-```
-~/.pua/config.json
-~/.pua/.failure_count
-```
-
-The `pua` skill ships in `skills/pua/` and is auto-discovered by omp's
-conventional plugin scan (`skill:pua`).
+Restart omp / start a new session after install or upgrade. The `pua` skill and
+other ported skills/agents are auto-discovered from conventional plugin
+directories.
 
 ## Governance boundary
 

@@ -1,7 +1,7 @@
 {
   "name": "pua-omp-plugin",
-  "version": "3.6.0-omp.1",
-  "description": "PUA high-agency governance extension + skill for omp (Oh My Pi). Claude hook parity: frustration gate, pressure accounting, integrity guard, compaction state.",
+  "version": "3.7.0-omp.1",
+  "description": "PUA high-agency governance extension + skill for omp (Oh My Pi). Hook port: flavors, frustration gate, scoped runtime state, failure templates, integrity guard, stop feedback, PUA Loop.",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -9,7 +9,7 @@
     "url": "git+https://github.com/anton1615/pua-omp-plugin.git"
   },
   "keywords": ["omp-plugin", "omp", "pua", "governance"],
-  "files": ["extensions", "skills", "README.md", "LICENSE"],
+  "files": ["extensions", "skills", "agents", "scripts", "README.md", "LICENSE"],
   "omp": {
     "extensions": ["./extensions/pua/index.ts"]
   }
